@@ -55,17 +55,29 @@ The camera may answer that a file is too large for its service buffer. This is m
    - The first run switches the camera to service mode, where it shows up as a new device, probably `054C:0336`. It does not stay there long enough to do this by hand. So beforehand, in Zadig: Device → Create New Device, any name, USB ID `054C` `0336`, libusb-win32, Install Driver.
    - `windows/list_devices.cmd` shows what Windows and libusb see. It sends nothing.
 
-macOS is not supported by this kit yet.
+macOS is supported for this same read-only check. The USB layer already knew how to take the camera over from macOS; the launchers were the missing piece (the same pattern as the A7 III kit). No Zadig driver is used.
+
+## macOS, once
+
+1. Install Python 3.10 or later from python.org, or the Xcode Command Line Tools (`xcode-select --install`).
+2. Open Terminal. Type `bash ` (with a trailing space), drag `macos/setup.command` into the window, and press Return. Running it from Finder usually hits permission errors.
+3. The same way, run `macos/selftest.command`. It needs no camera and must end with `0 failed`. It also prints every packet the real run would send.
+4. `macos/list_devices.command` shows what macOS and libusb see. It sends nothing.
+
+`setup.command` installs `libusb-package` into `macos/.venv`, so Homebrew is not required.
 
 ## The run
 
 1. Camera on, Mass Storage mode, connected.
-2. Run `windows/check_readonly.cmd` and type the version the camera's menu shows (`2.03`).
-3. On a first run it may stop with "EXPECTED on a first run: … no libusb driver yet". Leave the camera on and connected, do the Zadig step for the service device, and run again.
-4. The end of the output shows the verdict:
+2. On Windows, run `windows/check_readonly.cmd`. On macOS, run `macos/check_readonly.command` the same way as setup (Terminal, `bash `, then drag the file). Type the version the camera's menu shows (`2.03`).
+3. On macOS the live run asks for your password. macOS keeps its own mass-storage driver on the camera, and only an admin may take the camera over from it. `--selftest`, `--dry-run` and `--list` do not ask.
+4. On Windows, a first run may stop with "EXPECTED on a first run: … no libusb driver yet". Leave the camera on and connected, do the Zadig step for the service device, and run again. That message is Windows-only.
+5. The end of the output shows the verdict:
    - `2.03 CONFIRMED`;
    - `2.03 CONFIRMED BY THE FILES THAT COULD BE READ; not compared: <file> (<reason>)`;
    - or `NOT MATCHING: <files>`.
+
+Results still land in `windows/camera_private` (newest folder), including on macOS. The live run gives that folder back to your user after it finishes.
 
 ## What the result tells us
 
@@ -97,6 +109,21 @@ Serial numbers are masked in the device listings.
 - Its imaging program (`av-cam.bin`) is a different build from the A7 III's, but it has the same load address and the same IMX410 sensor driver.
 
 None of this has been tried on a camera. This kit is the first contact.
+
+## What carries over from the A7 III, and what does not
+
+The A7 III kit is many steps ahead (kit 2 v19, tests 1–27). Only the parts that are the same software, or the same USB procedure, belong here.
+
+| From the A7 III | On the A7C |
+|---|---|
+| Service login, file-read commands, macOS takeover | Same procedure. This kit is that first step, now on macOS and Windows. |
+| `vcd_firmware.bin` | Byte for byte the A7 III 4.04 file. The codec findings (a complete 10-bit path, no width or height check in the codec firmware) hold here. |
+| `DeviceInfo.xml` | Same size and checksum as the A7 III 4.04 file. |
+| Kit 1 v2, which always sends `JIRITSU_MOUNT` | Not copied. On ILCE-7C 2.03 the mount is sent only when `DeviceInfo.xml` returns `0x10000004`, then removed at the end. Units that already have `/tmp/jiritsu` get no mount packet. |
+| Kit 2 patch sites in `av-cam.bin` and `libmpr.so` | Do not copy. `av-cam.bin`, `libJiritsu.so`, `libsencore.so` and `DmmConfig.bin` are different builds (`expected_203.json`). The A7 III addresses would write the wrong bytes. |
+| PMHOME public-volume checker | Not included. The partition layout matches, but the A7 III licence-file checksum has not been checked against the A7C 2.03 update. |
+
+The next camera step, after a run returns `2.03 CONFIRMED`, is a memory read of this body's own `av-cam.bin`. Not an A7 III patch.
 
 ## Licence and third-party code
 
